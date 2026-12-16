@@ -49,3 +49,20 @@ The network shares a learned 1×1 convolution across all cells, then uses a spat
 | Mean | 107.69 | 4.29 | 15.74 | 2.52 | |
 
 All five trained models scored higher with intact images. The original uniform random baseline averaged 20 pickups and seed 37 fell below that. The two short replays represent team extinction. Check metrics.json for individual maps. This is exploratory validation, with final maps 900–999 still reserved.
+
+## Live lab · watch the agents
+
+On Windows double-click Launch.cmd after environment setup. The first run creates a seed-11 model if absent and builds Primordia.html. Double-click the HTML directly for offline use. Regenerate after editing or retraining with python export_lab.py. The generated file contains model weights and stays local. The browser runs new neural decisions every tick. The blue training plot is a fixed archive of the earlier run.
+
+Pause and step, click an agent or its number, and compare Vision, Blind, Random and Vision + memory on the same starting map. Switching modes resets that map. Each episode ends at extinction or 128 ticks. The next map then starts. The browser version uses the Python start states with its own deterministic generator for tie-breaking and food respawn. It is a live demo, not a benchmark replay. Demo events are transient. For the Python implementation use python lab.py --open on 127.0.0.1:8765. This separate optional server advances while polled. Ctrl+C stops it.
+
+The memory variant is an explicit eight-position exploration heuristic, not a recurrent network. On revisiting a cell it prioritizes less visited neighbors and cycles through alternatives when stuck. The inspector shows original policy probabilities and highlights the action actually selected. Run python memory.py after training all five seeds for paired Python benchmarks on the same 20 validation maps each. Mean pickups increased from 107.69 to 167.78 and mean survivors from 2.90 to 6.00 of eight. Seed 37 still failed to survive. This is validation data, with no new neural training.
+
+### Dashboard startup checks
+Open Primordia.html for the offline simulation. Opening dashboard.html directly now forwards to its sibling Primordia.html. Keep both together. Launch.cmd rebuilds the standalone file from saved weights when the Python environment exists. After an update close older tabs and reopen. A fresh checkout needs the environment and seed-11 run described above.
+
+Optional Node UI regression test after exporting:
+    npm.cmd install --prefix .cache/uitest jsdom@29.1.1 @napi-rs/canvas@1.2.1
+    node test_ui.cjs
+
+This runs the local-page startup path with intercepted navigation and tests the generated document with a DOM and raster canvas. It checks that the grid changes and that controls and policy switching work.
