@@ -1,0 +1,11 @@
+.venv/
+.cache/
+runs/
+node_modules/
+__pycache__/
+.env*
+*.pt
+*.pth
+*.npz
+*.log
+dist/
