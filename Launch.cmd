@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-if exist "Primordia.html" (
+if not exist ".venv\Scripts\python.exe" if exist "Primordia.html" (
   start "" "Primordia.html"
   exit /b
 )
@@ -21,5 +21,8 @@ if not exist "runs\vision-11\metrics.json" (
   )
 )
 .venv\Scripts\python.exe export_lab.py
-if not errorlevel 1 start "" "Primordia.html"
-if errorlevel 1 pause
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
+start "" "Primordia.html"

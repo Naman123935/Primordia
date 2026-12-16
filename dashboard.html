@@ -3,6 +3,7 @@
 *{box-sizing:border-box}body{margin:auto;width:min(1380px,96%);background:#0b1014;color:#edf4f3;font:14px Segoe UI,sans-serif;color-scheme:dark;--g:#b9f57d}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;padding:20px 0;border-bottom:1px solid #273136}header b{letter-spacing:3px;font-size:17px}small,label,output{font:12px Consolas,monospace;color:#a4b4bd}nav{padding:18px 0}h1{font-size:24px;margin:0 auto 0 0;letter-spacing:-.7px}button,select{padding:9px 12px;border:1px solid #39434b;background:#212a30;color:inherit;border-radius:7px;cursor:pointer}button:hover{border-color:var(--g)}button:disabled{opacity:.45}#pause,.active{background:var(--g);color:#182017;font-weight:bold}#live,#next{color:var(--g)}main{display:grid;grid-template-columns:1fr 2.3fr 1.3fr;gap:14px;align-items:start}section{background:#151c21;border-radius:14px;border:1px solid #2b363d;padding:17px;margin-bottom:14px;min-width:0}aside{min-width:0}.row{justify-content:space-between}h2{font-size:16px;margin:0}hr{border:0;border-top:1px solid #30393d;margin:15px 0}strong{display:block;font-size:30px;font-weight:600}p{color:#a5b4be;font-size:13px;line-height:1.55}#board{display:block;width:min(100%,max(360px,100vh - 265px));margin:16px auto;cursor:crosshair;border-radius:8px}.legend{justify-content:center;font-size:13px;gap:18px}#cam{image-rendering:pixelated;width:95px;border-radius:6px}#buttons{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0}#buttons button{padding:6px 8px;font-family:monospace}.bar{height:6px;border-radius:5px;background:#334049;overflow:hidden}i{display:block;height:100%;background:#94acb7}.chosen{color:var(--g)}.chosen i,#energy{background:var(--g)}.prob{display:grid;grid-template-columns:45px 1fr 48px;gap:8px;align-items:center;margin:13px 0;font-size:13px}.prob output{text-align:right}#events{font:12px/1.9 Consolas,monospace;white-space:pre-line;height:124px;overflow:auto;color:#b1c4cc;overflow-wrap:anywhere}.plot{width:100%;height:85px;margin-top:14px}input{accent-color:var(--g);width:84px}#error{color:#ffa694}
 @media(max-width:990px){main{grid-template-columns:1.4fr 1fr}aside:first-child{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:12px}}@media(max-width:690px){main,aside:first-child{display:flex;flex-direction:column}section,aside{width:100%}aside:first-child{order:3}h1{width:100%}}
 </style>
+<noscript>Enable JavaScript to run the simulation.</noscript>
 <header><b><span style="color:var(--g)">◈</span> PRIMORDIA</b><small>LOCAL INFERENCE　 <span id=live>● CONNECTING</span></small></header>
 <nav><h1>Foraging lab</h1><select id=policy aria-label="Policy"><option value=vision>Visual policy</option><option value=memory>Vision + memory heuristic</option><option value=blind>Blind policy</option><option value=random>Random actions</option></select><button id=pause>Pause</button><button id=step>Step</button><button id=reset>↻ Restart</button><input id=speed aria-label="Ticks per second" type=range min=1 max=20><output id=rate></output></nav><div role=alert id=error></div>
 <main><aside><section><div class=row><h2>Episode</h2><small id=ep></small></div><hr><div class=row><div><small>ALIVE</small><strong id=alive>–</strong></div><div><small>PICKUPS</small><strong id=food>–</strong></div></div><canvas class=plot id=trend></canvas><small>Pickups by tick</small><hr><div class=row><small>Map seed</small><b id=seed></b></div></section>
@@ -11,6 +12,12 @@
 <aside><section><div class=row><h2>Agent inspector</h2><small id=coord></small></div><div id=buttons></div>
 <div id=detail><div class=row><canvas width=7 height=7 id=cam></canvas><div style="flex:1"><small>7 × 7 RGB</small><div class=row style="margin:10px 0"><b>Energy</b><output id=level></output></div><div class=bar><i id=energy></i></div></div></div><hr><div class=row><small>NEXT ACTION</small><b id=next></b></div><div id=probs></div><p id=hint></p></div></section>
 <section><div class=row><h2>Event log</h2><small>ARGUS</small></div><hr><div id=events></div></section></aside></main>
+<script>
+window.addEventListener('error',e=>{
+  document.getElementById('live').textContent='STARTUP ERROR';
+  document.getElementById('error').textContent='Simulation stopped. '+e.message+' Open Launch.cmd to rebuild.';
+});
+</script>
 <script>
 const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s,names=['Wait','Right','Left','Down','Up'];
 let state,selected=0,pending=false;
@@ -58,11 +65,18 @@ put('hint',s.policy==='memory'?'Memory may override the network scores.':s.polic
 }
 let seq=0;
 async function refresh(){
-if(pending)return;let id=++seq;
-try{let r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error(r.status);let s=await r.json();if(id===seq)show(s)}catch(e){put('live','● OFFLINE');console.error(e)}}
+if(pending)return;let id=seq;
+try{let r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error(r.status);let s=await r.json();if(id===seq){put('error','');show(s)}}catch(e){put('live','● OFFLINE');put('error','Cannot reach the simulation. Open Primordia.html from the project folder for offline mode.');console.error(e)}}
 async function control(d){
 pending=true;seq++;try{let r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw Error(r.status);put('error','')}catch(e){put('error','Control failed: '+e.message)}finally{pending=false;refresh()}}
 $('pause').onclick=()=>state&&control({paused:!state.paused});$('step').onclick=()=>control({step:true});$('reset').onclick=()=>control({reset:true});$('policy').onchange=e=>control({policy:e.target.value});$('speed').onchange=e=>control({speed:+e.target.value});
 $('board').onclick=e=>{if(!state)return;let z=e.target.clientWidth/state.size,a=state.agents.find(a=>a.x===Math.floor(e.offsetX/z)&&a.y===Math.floor(e.offsetY/z));if(a){selected=a.id;show(state)}};
-async function poll(){await refresh();setTimeout(poll,200)}poll()
+async function poll(){await refresh();setTimeout(poll,200)}
+if(location.protocol==='file:'){
+  put('live','OPENING OFFLINE LAB');
+  $('error').innerHTML='Opening <a style="color:#b9f57d" href="./Primordia.html">Primordia.html</a>. If missing, run Launch.cmd in this folder.';
+  location.replace('./Primordia.html');
+}else{
+  poll();
+}
 </script></html>
