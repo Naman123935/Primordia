@@ -1,0 +1,68 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Primordia • Forage</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;width:min(1380px,96%);background:#0b1014;color:#edf4f3;font:14px Segoe UI,sans-serif;color-scheme:dark;--g:#b9f57d}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;padding:20px 0;border-bottom:1px solid #273136}header b{letter-spacing:3px;font-size:17px}small,label,output{font:12px Consolas,monospace;color:#a4b4bd}nav{padding:18px 0}h1{font-size:24px;margin:0 auto 0 0;letter-spacing:-.7px}button,select{padding:9px 12px;border:1px solid #39434b;background:#212a30;color:inherit;border-radius:7px;cursor:pointer}button:hover{border-color:var(--g)}button:disabled{opacity:.45}#pause,.active{background:var(--g);color:#182017;font-weight:bold}#live,#next{color:var(--g)}main{display:grid;grid-template-columns:1fr 2.3fr 1.3fr;gap:14px;align-items:start}section{background:#151c21;border-radius:14px;border:1px solid #2b363d;padding:17px;margin-bottom:14px;min-width:0}aside{min-width:0}.row{justify-content:space-between}h2{font-size:16px;margin:0}hr{border:0;border-top:1px solid #30393d;margin:15px 0}strong{display:block;font-size:30px;font-weight:600}p{color:#a5b4be;font-size:13px;line-height:1.55}#board{display:block;width:min(100%,max(360px,100vh - 265px));margin:16px auto;cursor:crosshair;border-radius:8px}.legend{justify-content:center;font-size:13px;gap:18px}#cam{image-rendering:pixelated;width:95px;border-radius:6px}#buttons{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0}#buttons button{padding:6px 8px;font-family:monospace}.bar{height:6px;border-radius:5px;background:#334049;overflow:hidden}i{display:block;height:100%;background:#94acb7}.chosen{color:var(--g)}.chosen i,#energy{background:var(--g)}.prob{display:grid;grid-template-columns:45px 1fr 48px;gap:8px;align-items:center;margin:13px 0;font-size:13px}.prob output{text-align:right}#events{font:12px/1.9 Consolas,monospace;white-space:pre-line;height:124px;overflow:auto;color:#b1c4cc;overflow-wrap:anywhere}.plot{width:100%;height:85px;margin-top:14px}input{accent-color:var(--g);width:84px}#error{color:#ffa694}
+@media(max-width:990px){main{grid-template-columns:1.4fr 1fr}aside:first-child{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:12px}}@media(max-width:690px){main,aside:first-child{display:flex;flex-direction:column}section,aside{width:100%}aside:first-child{order:3}h1{width:100%}}
+</style>
+<header><b><span style="color:var(--g)">◈</span> PRIMORDIA</b><small>LOCAL INFERENCE　 <span id=live>● CONNECTING</span></small></header>
+<nav><h1>Foraging lab</h1><select id=policy aria-label="Policy"><option value=vision>Visual policy</option><option value=memory>Vision + memory heuristic</option><option value=blind>Blind policy</option><option value=random>Random actions</option></select><button id=pause>Pause</button><button id=step>Step</button><button id=reset>↻ Restart</button><input id=speed aria-label="Ticks per second" type=range min=1 max=20><output id=rate></output></nav><div role=alert id=error></div>
+<main><aside><section><div class=row><h2>Episode</h2><small id=ep></small></div><hr><div class=row><div><small>ALIVE</small><strong id=alive>–</strong></div><div><small>PICKUPS</small><strong id=food>–</strong></div></div><canvas class=plot id=trend></canvas><small>Pickups by tick</small><hr><div class=row><small>Map seed</small><b id=seed></b></div></section>
+<section><small>TRAINING ARCHIVE</small><h2 style="margin-top:10px">Visual network</h2><canvas class=plot id=chart></canvas><small id=epochs></small><p id=score></p><p>Weights stay fixed during live simulation.</p></section></aside>
+<section><div class=row><h2>Habitat</h2><small id=tick></small></div><canvas width=960 height=960 id=board></canvas><div class="row legend"><span style=color:#b9f57d>● Selected</span><span style=color:#fbd864>● Agent</span><span style=color:#f45d5c>● Food</span><span style=color:#50b9df>● Stone</span></div></section>
+<aside><section><div class=row><h2>Agent inspector</h2><small id=coord></small></div><div id=buttons></div>
+<div id=detail><div class=row><canvas width=7 height=7 id=cam></canvas><div style="flex:1"><small>7 × 7 RGB</small><div class=row style="margin:10px 0"><b>Energy</b><output id=level></output></div><div class=bar><i id=energy></i></div></div></div><hr><div class=row><small>NEXT ACTION</small><b id=next></b></div><div id=probs></div><p id=hint></p></div></section>
+<section><div class=row><h2>Event log</h2><small>ARGUS</small></div><hr><div id=events></div></section></aside></main>
+<script>
+const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s,names=['Wait','Right','Left','Down','Up'];
+let state,selected=0,pending=false;
+function line(id,ys,col){
+const el=$(id),w=el.width=el.clientWidth*2,h=el.height=160,c=el.getContext('2d'),max=Math.max(1,...ys);
+c.strokeStyle='#30373c';for(let y of [1,h/2,h-1])c.strokeRect(0,y,w,1);
+if(!ys.length)return;
+c.beginPath();ys.forEach((y,i)=>c.lineTo(w*i/Math.max(1,ys.length-1),h-4-y/max*(h-8)));c.strokeStyle=col;c.lineWidth=3;c.stroke();c.lineTo(w,h);c.lineTo(0,h);c.fillStyle=col+'20';c.fill()
+}
+function world(s,a){
+const c=$('board').getContext('2d'),n=s.size,z=960/n;
+c.setTransform(z,0,0,z,0,0);c.clearRect(0,0,n,n);
+function dot(x,y,r,color){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=color;c.fill()}
+for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+c.fillStyle=(x+y)%2?'#162526':'#192a2a';c.fillRect(x+.012,y+.012,.976,.976);
+dot(x+.14,y+.14,.023,'#324543')}
+if(a){c.fillStyle='#b8f4790e';c.fillRect(a.x-3,a.y-3,7,7);c.strokeStyle='#b8f47970';c.lineWidth=.027;c.setLineDash([.13,.11]);c.strokeRect(a.x-3,a.y-3,7,7);c.setLineDash([])}
+for(const [x,y] of s.stones){dot(x+.43,y+.53,.155,'#3b87a4');dot(x+.57,y+.58,.112,'#50b9df');dot(x+.4,y+.47,.056,'#83d6ee')}
+for(const [x,y] of s.food){dot(x+.5,y+.5,.31,'#f45d5c19');dot(x+.5,y+.53,.184,'#f45d5c');dot(x+.44,y+.47,.049,'#ffc5ad');dot(x+.57,y+.32,.067,'#b8f479')}
+for(const b of s.agents){
+let x=b.x+.5,y=b.y+.5,f=b.id===selected;
+if(f){dot(x,y,.47,'#b8f47944');c.strokeStyle='#b8f479';c.lineWidth=.028;c.stroke()}
+dot(x,y+.055,.32,'#0006');dot(x,y,.312,f?'#b8f479':'#fbd864');
+let p=x+[0,.07,-.07,0,0][b.action],q=y+[0,0,0,.08,-.08][b.action];for(let j of [-1,1])dot(p+j*.105,q,.049,'#182729');
+c.fillStyle='#162526';c.fillRect(x-.275,y+.348,.55,.061);c.fillStyle='#b8f479';c.fillRect(x-.275,y+.348,.55*b.energy/100,.061)}
+}
+function show(s){
+state=s;
+let a=s.agents.find(b=>b.id===selected)||s.agents[0];if(a)selected=a.id;
+world(s,a);
+put('live',s.paused?'● PAUSED':'● LIVE');put('tick','TICK '+s.tick);put('ep','#'+s.episode);put('alive',s.agents.length);put('food',s.pickups);put('seed',s.seed);put('pause',s.paused?'▶ Play':'Ⅱ Pause');$('step').disabled=!s.paused;
+if(document.activeElement!==$('policy'))$('policy').value=s.policy;
+if(document.activeElement!==$('speed'))$('speed').value=s.speed;put('rate',s.speed+' ticks/s');
+line('trend',s.history.map(v=>v.food),'#b9f57d');line('chart',s.training.curve,'#70d3ee');put('epochs',s.training.episodes+' episodes · seed '+s.training.seed);put('score','Mean pickups: '+Number(s.training.mean).toFixed(2));
+put('events',s.events.join('\n')||'Waiting for activity…');
+const ids=s.agents.map(b=>b.id).join(',');
+if($('buttons').dataset.ids!==ids){
+$('buttons').replaceChildren();$('buttons').dataset.ids=ids;
+for(const b of s.agents){let btn=document.createElement('button');btn.textContent='#'+b.id;btn.onclick=()=>{selected=b.id;show(state)};$('buttons').append(btn)}}
+Array.from($('buttons').children).forEach((el,i)=>el.className=s.agents[i].id===selected?'active':'')
+$('detail').hidden=!a;put('coord',a?'#'+a.id+' · '+a.x+', '+a.y:'Episode ended');if(!a)return;
+let c=$('cam').getContext('2d');a.pixels.forEach((row,y)=>row.forEach((rgb,x)=>{c.fillStyle='rgb('+rgb.join(',')+')';c.fillRect(x,y,1,1)}))
+put('level',a.energy+'/100');$('energy').style.width=a.energy+'%';put('next',names[a.action]);$('probs').innerHTML=a.probs.map((v,i)=>'<div class="prob '+(i===a.action?'chosen':'')+'">'+names[i]+'<div class=bar><i style="width:'+v*100+'%"></i></div><output>'+(100*v).toFixed(1)+'%</output></div>').join('');
+put('hint',s.policy==='memory'?'Memory may override the network scores.':s.policy==='random'?'The random policy ignores the camera.':'The highest score determines the move.')
+}
+let seq=0;
+async function refresh(){
+if(pending)return;let id=++seq;
+try{let r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error(r.status);let s=await r.json();if(id===seq)show(s)}catch(e){put('live','● OFFLINE');console.error(e)}}
+async function control(d){
+pending=true;seq++;try{let r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw Error(r.status);put('error','')}catch(e){put('error','Control failed: '+e.message)}finally{pending=false;refresh()}}
+$('pause').onclick=()=>state&&control({paused:!state.paused});$('step').onclick=()=>control({step:true});$('reset').onclick=()=>control({reset:true});$('policy').onchange=e=>control({policy:e.target.value});$('speed').onchange=e=>control({speed:+e.target.value});
+$('board').onclick=e=>{if(!state)return;let z=e.target.clientWidth/state.size,a=state.agents.find(a=>a.x===Math.floor(e.offsetX/z)&&a.y===Math.floor(e.offsetY/z));if(a){selected=a.id;show(state)}};
+async function poll(){await refresh();setTimeout(poll,200)}poll()
+</script></html>

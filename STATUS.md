@@ -7,3 +7,6 @@ Next: split world, policies and recorder into modules while retaining the replay
 
 ## Visual pilot
 Run the second README experiment. Five CPU training seeds, all five traces reverified. Seeds 23 and 37 lost all agents on replay map 820. Retain failed runs. Next investigate greedy loops and stalled agents using repeated position/action counts. Compare exploration strategies on validation maps only. No change to the original baseline.
+
+## Live lab
+Offline dashboard export and optional Python service. Regenerate Primordia.html with export_lab.py from the seed-11 model. Python tests, memory.py benchmarks and standalone JS numeric checks completed. Browser rendering requires local visual inspection. Check seed 37 failures and compare the heuristic to a learned memory approach next. No background training service.
