@@ -22,3 +22,30 @@ Use another training seed for a new run. Existing results are never overwritten.
 A 7 → 16 → 5 NumPy network learns from 5,000 one-step adjacent-food rewards using REINFORCE. All eight agents share it. Inputs include the nearest visible food vector within three cells and boundary indicators. The agents do not learn vision, cooperation or long-term planning here. Each action consumes energy, entering food restores energy, and food respawns immediately. Contested targets resolve by seeded priority. No following into cells vacated during the same tick.
 
 Validation uses 20 paired maps (800–819), 128 ticks maximum, total pickups per team. Map 820 is a separate replay. Seed 11 averaged 271.90 neural, 270.95 scripted, 20.00 random. One training seed cannot establish superiority over the scripted rule. Results are preliminary. This CPU pilot precedes the larger PPO environment.
+
+## Second experiment · can agents forage using pixels alone?
+
+The visual branch replaces the direction input with an agent-centered, north-up 7×7 RGB raster. The palette distinguishes berries, decorative stones, other bodies, floor and walls. Each cell is one pixel. Food hides decorative stones. No semantic channels, distance, nearest-target computation, energy, legal-action mask or agent ID enter the network. Food color is fixed. This measures learning a color and movement association in a small grid, not general object recognition.
+
+From the same environment:
+
+    . .\env.ps1
+    $env:OPENBLAS_NUM_THREADS='1'
+    & $py -m unittest -v
+    foreach ($s in 11,23,37,53,71) { & $py vision.py --seed $s }
+    & $py vision.py --verify 11
+
+Each new seed writes runs/vision-SEED once. Keep existing runs. Use --verify SEED to recheck without retraining. The trace stores pixel hashes, world states, decoration positions, actions, probabilities and effects. Verification renders observations again and reruns the saved weights. It ends at tick 128 or when the last agent dies.
+
+The network shares a learned 1×1 convolution across all cells, then uses a spatial linear layer. REINFORCE with Adam and an entropy bonus trains from consumption alone. Training samples 300 episodes of 40 ticks with eight agents from maps 0–799. Each seed gets 96,000 agent decisions. Validation uses greedy actions on maps 800–819 and counts team pickups over at most 128 ticks. Blind replaces all pixels with floor. Shuffle permutes spatial locations independently per observation. Untrained uses initial weights. All conditions start on matched maps but trajectories diverge.
+
+| Training seed | Vision | Blind | Shuffle | Untrained | Replay ticks on map 820 |
+|---|---:|---:|---:|---:|---:|
+| 11 | 174.55 | 4.65 | 15.50 | 0.40 | 128 |
+| 23 | 116.10 | 4.65 | 15.55 | 1.20 | 59 |
+| 37 | 18.40 | 4.65 | 8.35 | 5.20 | 61 |
+| 53 | 88.25 | 4.65 | 16.45 | 2.55 | 128 |
+| 71 | 141.15 | 2.85 | 22.85 | 3.25 | 128 |
+| Mean | 107.69 | 4.29 | 15.74 | 2.52 | |
+
+All five trained models scored higher with intact images. The original uniform random baseline averaged 20 pickups and seed 37 fell below that. The two short replays represent team extinction. Check metrics.json for individual maps. This is exploratory validation, with final maps 900–999 still reserved.
