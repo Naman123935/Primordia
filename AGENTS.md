@@ -1,0 +1,2 @@
+# Repository workflow
+Read STATUS.md and PLAN.md first. Keep environments, caches and runs on D:. Run tests and replay checks before each milestone. Commit and sync tested changes to the private GitHub repository during active sessions. Use feature branches for experimental, schema or breaking changes. Verify remote file contents before merging. Never force-push, publish run data, or claim unmeasured results.
