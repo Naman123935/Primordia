@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import vision
+import revisit
 from lab import Lab, HTML
 
 
@@ -11,7 +12,8 @@ def build():
     for episode in range(1,81):
         lab.reset(episode)
         maps.append(dict(seed=lab.seed,stones=lab.stones,**lab.world.view()))
-    bundle = dict(maps=maps,weights=[w.tolist() for w in lab.weights],
+    bundle = dict(recurrent={k:v.tolist() for k,v in revisit.load().items()},
+                  penalty=revisit.PENALTY,maps=maps,weights=[w.tolist() for w in lab.weights],
                   training=lab.training,palette=[vision.FLOOR,vision.EDGE,vision.BERRY,
                                                  vision.PEBBLE,vision.BODY])
     html = HTML.read_text(encoding="utf-8-sig")

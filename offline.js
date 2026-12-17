@@ -21,6 +21,26 @@ function randomStream(seed) {
   let n=seed;
   return limit=>{ n=(Math.imul(n,1664525)+1013904223)>>>0; return Math.floor(limit*n/4294967296); };
 }
+function recurrentChoice(a,p,mode){
+  const w=bundle.recurrent;
+  const mul=(v,m)=>m[0].map((_,j)=>v.reduce((s,x,i)=>s+x*m[i][j],0));
+  const sigmoid=x=>1/(1+Math.exp(-x));
+  let cost=[0,0,0,0,0];
+  if(mode!=='collision'){
+    const h=mode==='gru' && a.h ? a.h : Array(w.z[0].length).fill(0);
+    const x=[...moves.map((_,i)=>Number(i===a.move)),1];
+    const u=x.concat(h);
+    const z=mul(u,w.z).map(sigmoid),r=mul(u,w.r).map(sigmoid);
+    const n=mul(x.concat(h.map((v,i)=>v*r[i])),w.n).map(Math.tanh);
+    a.h=h.map((v,i)=>z[i]*v+(1-z[i])*n[i]);
+    a.risk=mul([1,...a.h],w.out).map(sigmoid);
+    cost=a.risk.slice();
+  }
+  if(a.blocked)cost[a.blocked]+=3;
+  const q=p.map((v,i)=>v*Math.exp(-bundle.penalty*cost[i]));
+  const total=q.reduce((a,b)=>a+b);
+  return q.map(v=>v/total);
+}
 function decide(agent,sim){
   const {x,y}=agent;
   const contains=(points,i,j)=>points.some(([a,b])=>a===i&&b===j);
@@ -37,7 +57,9 @@ function decide(agent,sim){
     pixels.push(row);
   }
   agent.pixels=pixels;
-  const p=agent.probs=sim.policy==='random'?Array(5).fill(.2):brain(pixels);
+  let p=sim.policy==='random'?Array(5).fill(.2):brain(pixels);
+  if(sim.tick && ['gru','erased','collision'].includes(sim.policy))p=recurrentChoice(agent,p,sim.policy);
+  agent.probs=p;
   agent.action=sim.policy==='random'?sim.sample(5):p.indexOf(Math.max(...p));
   if(sim.policy==='memory' && contains(agent.path,x,y)){
     const candidates=[];
@@ -59,7 +81,7 @@ function initial(episode=1,policy='vision',paused=false,speed=5){
   const m=bundle.maps[(episode-1)%bundle.maps.length];
   const agents=m.agents.map(([id,[[x,y],energy]])=>({id,x,y,energy,path:[]}));
   const sim={episode,policy,paused,speed,agents,size:12,food:m.food.slice(),stones:m.stones,
-    seed:m.seed,pickups:0,tick:0,history:[{tick:0,food:0,alive:8}],events:['Map '+m.seed+' loaded'],
+    seed:m.seed,revisits:0,decisions:0,pickups:0,tick:0,history:[{tick:0,food:0,alive:8}],events:['Map '+m.seed+' loaded'],
     training:bundle.training,rng:randomStream(m.seed),sample:randomStream(m.seed+100000)};
   for(const a of agents)decide(a,sim);
   return sim;
@@ -74,12 +96,16 @@ function advance(s){
   }
   s.tick++;
   for(const a of order){
+    s.revisits+=Number(a.path.some(([x,y])=>x===a.x&&y===a.y));
+    s.decisions++;
     a.path.push([a.x,a.y]);
     if(a.path.length>8)a.path.shift();
     const [dx,dy]=moves[a.action],x=a.x+dx,y=a.y+dy;
     if(x>=0&&y>=0&&x<12&&y<12&&!occupied.has(x+12*y)){
       a.x=x;a.y=y;occupied.add(x+12*y);
     }
+    a.move=(a.x===x&&a.y===y)?a.action:0;
+    a.blocked=a.move?0:a.action;
     const idx=s.food.findIndex(([i,j])=>a.x===i&&a.y===j);
     const tag='T'+s.tick+' · #'+a.id;
     a.energy-=1+Number(a.action!==0);
@@ -101,16 +127,43 @@ function advance(s){
   for(const a of s.agents)decide(a,s);
   return s;
 }
-let sim=initial(),timer;
+const paired=['vision','collision','erased','gru'];
+let sim=initial(1,'gru'),timer,peers=[];
+function match(){
+  peers=paired.map(mode=>mode===sim.policy?sim:initial(sim.episode,mode));
+}
+match();
+function tickAll(){
+  if(paired.includes(sim.policy)){
+    const active=peers.filter(s=>s.agents.length && s.tick<128);
+    if(!active.length){
+      sim=initial(sim.episode+1,sim.policy,sim.paused,sim.speed);match();return;
+    }
+    for(const s of active)advance(s);
+    return;
+  }
+  if(sim.tick===128||!sim.agents.length){
+    sim=advance(sim);match();return;
+  }
+  advance(sim);
+}
+
 function draw(){
   clearTimeout(timer);
   show(sim);
-  if(!sim.paused)timer=setTimeout(()=>{sim=advance(sim);draw()},1000/sim.speed);
+  $('paired').hidden=!paired.includes(sim.policy);
+  $('scores').innerHTML=peers.map((s,i)=>'<div class="row" style="padding:5px 0;color:'+(s===sim?'#b9f57d':'#c0cbd7')+'"><span>'+['Vision','Collision','Cleared','GRU'][i]+'</span><output>'+s.pickups+' · '+(s.decisions?Math.round(100*s.revisits/s.decisions)+'%':'—')+'</output></div>').join('');
+  if(!sim.paused)timer=setTimeout(()=>{tickAll();draw()},1000/sim.speed);
 }
 function control(d){
+  if(d.policy && paired.includes(d.policy) && paired.includes(sim.policy)){
+    const dest=peers[paired.indexOf(d.policy)];
+    dest.paused=sim.paused;dest.speed=sim.speed;sim=dest;draw();return;
+  }
   if(d.policy||d.reset)sim=initial(sim.episode,d.policy||sim.policy,sim.paused,sim.speed);
+  if(d.reset||d.policy)match();
   if(d.speed)sim.speed=d.speed;
   if(d.paused!==undefined)sim.paused=d.paused;
-  if(d.step){sim.paused=true;sim=advance(sim)}
+  if(d.step){sim.paused=true;tickAll()}
   draw();
 }

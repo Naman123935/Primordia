@@ -37,6 +37,8 @@ class Lab:
         self.world = World(self.seed, 8)
         self.stones = vision.scenery(self.seed)
         self.random = random.Random(self.seed + 100000)
+        self.states = {}
+        self.last_events = []
         self.paths = {i: [] for i in self.world.agents}
         self.events = deque([f"Map {self.seed} loaded"], maxlen=18)
         self.history = [dict(tick=0, food=0, alive=8)]
@@ -61,7 +63,26 @@ class Lab:
             elif self.mode == "memory":
                 from memory import choose
                 action = int(choose(probs, xy, self.paths[agent]))
-            self.agents.append(dict(id=agent, x=xy[0], y=xy[1], energy=energy,
+            risk = None
+            if self.mode in ("gru","erased","collision"):
+                import revisit
+                if not hasattr(self,"recurrent"):
+                    self.recurrent = revisit.load()
+                prior = next((e for e in self.last_events if e["agent"]==agent),None)
+                if prior:
+                    move = 0 if prior["blocked"] else prior["action"]
+                    prev = self.states.get(agent) if self.mode=="gru" else None
+                    if prev is None:
+                        prev = np.zeros((1,revisit.H))
+                    self.states[agent],pred,_ = revisit.cell(self.recurrent,prev,np.eye(5)[[move]])
+                    cost = pred[0].copy() if self.mode!="collision" else np.zeros(5)
+                    if self.mode!="collision":
+                        risk = cost.tolist()
+                    if prior["blocked"]:
+                        cost[prior["action"]] += 3.
+                    probs = revisit.adjust(probs,cost)
+                    action = int(probs.argmax())
+            self.agents.append(dict(risk=risk,id=agent, x=xy[0], y=xy[1], energy=energy,
                                     action=action, probs=probs.tolist(), pixels=pixels[i].tolist()))
 
     def advance(self):
@@ -97,7 +118,7 @@ class Lab:
             self.advance()
         elif key == "reset" and value is True:
             self.reset(self.episode)
-        elif key == "policy" and value in ("vision","blind","random","memory"):
+        elif key == "policy" and value in ("vision","blind","random","memory","gru","erased","collision"):
             self.mode = value
             self.reset(self.episode)
         else:
