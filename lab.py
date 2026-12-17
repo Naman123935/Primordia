@@ -63,26 +63,31 @@ class Lab:
             elif self.mode == "memory":
                 from memory import choose
                 action = int(choose(probs, xy, self.paths[agent]))
-            risk = None
-            if self.mode in ("gru","erased","collision"):
+            risk = scales = None
+            if self.mode in ("adaptive","gru","erased","collision"):
                 import revisit
                 if not hasattr(self,"recurrent"):
                     self.recurrent = revisit.load()
                 prior = next((e for e in self.last_events if e["agent"]==agent),None)
                 if prior:
                     move = 0 if prior["blocked"] else prior["action"]
-                    prev = self.states.get(agent) if self.mode=="gru" else None
+                    prev = self.states.get(agent) if self.mode in ("adaptive","gru") else None
                     if prev is None:
                         prev = np.zeros((1,revisit.H))
                     self.states[agent],pred,_ = revisit.cell(self.recurrent,prev,np.eye(5)[[move]])
                     cost = pred[0].copy() if self.mode!="collision" else np.zeros(5)
                     if self.mode!="collision":
                         risk = cost.tolist()
+                    if self.mode=="adaptive":
+                        _,recent,_ = revisit.cell(self.recurrent,np.zeros_like(prev),np.eye(5)[[move]])
+                        long,short = revisit.gate(probs,revisit.deployed_gate())
+                        scales = [long.item(),short.item()]
+                        cost = long*cost+short*recent[0]
                     if prior["blocked"]:
                         cost[prior["action"]] += 3.
                     probs = revisit.adjust(probs,cost)
                     action = int(probs.argmax())
-            self.agents.append(dict(risk=risk,id=agent, x=xy[0], y=xy[1], energy=energy,
+            self.agents.append(dict(scales=scales,risk=risk,id=agent, x=xy[0], y=xy[1], energy=energy,
                                     action=action, probs=probs.tolist(), pixels=pixels[i].tolist()))
 
     def advance(self):
@@ -118,7 +123,7 @@ class Lab:
             self.advance()
         elif key == "reset" and value is True:
             self.reset(self.episode)
-        elif key == "policy" and value in ("vision","blind","random","memory","gru","erased","collision"):
+        elif key == "policy" and value in ("vision","blind","random","memory","adaptive","gru","erased","collision"):
             self.mode = value
             self.reset(self.episode)
         else:

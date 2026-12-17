@@ -97,9 +97,9 @@ Reproduce from scratch without replacing the pilot with python cue_view.py cue-v
 
 ## Recurrent foraging · live comparison
 
-Double-click Launch.cmd or use python export_lab.py after generating the seed-11 visual model. Start with Learned memory · GRU. Pause, select an agent and switch between Vision, Collision, Cleared and GRU. The offline viewer runs four independent worlds together. Switching among them preserves the current round. They share starting locations and initial random seeds, then food respawns and trajectories may differ. Extinct worlds wait for the surviving worlds to finish. The optional Python server runs one selected policy at a time, restarting on switches. Train.cmd still trains only the visual controller.
+Double-click Launch.cmd or use python export_lab.py after generating the seed-11 visual model. Start with Adaptive memory. Pause, select an agent and switch between Vision, Collision, Cleared, GRU and Adaptive. The offline viewer runs five independent worlds together. Switching among them preserves the current round. They share starting locations and initial random seeds, then food respawns and trajectories may differ. Extinct worlds wait for the surviving worlds to finish. The optional Python server runs one selected policy at a time, restarting on switches. Train.cmd still trains only the visual controller.
 
-Each organism keeps a separate 16-unit hidden state, initialized to zero at birth. The recurrent network is trained from scratch on 400 batches of 96 synthetic 20-step random walks including reversals and stalls. It predicts whether moving to each of five destinations would return to one of the previous eight positions. Targets come from the path itself. No absolute coordinates, map, food or other agents enter the GRU. This reuses the memory architecture, not the unrelated lamp task weights. The first action uses only vision. After that we multiply visual probabilities by exp(-4 × predicted risk), penalize the last blocked direction by a further exp(-12), normalize and select the highest adjusted probability. Those penalties are design choices. The weights do not change during the demo. The earlier heuristic is still selectable separately.
+Each organism keeps a separate 16-unit hidden state, initialized to zero at birth. The recurrent network is trained from scratch on 400 batches of 96 synthetic 20-step random walks including reversals and stalls. It predicts whether moving to each of five destinations would return to one of the previous eight positions. Targets come from the path itself. No absolute coordinates, map, food or other agents enter the GRU. This reuses the memory architecture, not the unrelated lamp task weights. The first action uses only vision. In fixed GRU mode we then multiply visual probabilities by exp(-4 × predicted risk), penalize the last blocked direction by a further exp(-12), normalize and select the highest adjusted probability. Those penalties are design choices. The weights do not change during the demo. The earlier heuristic is still selectable separately.
 
 Reproduce with python revisit.py after generating all five visual models. Results in runs/revisit-validation.json contain per-map pickups, survivors, revisits and decisions. The same GRU is used across five vision seeds on 20 maps each. Rates below pool decisions. This is exploratory validation on maps used during development, not an independent final test.
 
@@ -111,3 +111,25 @@ Reproduce with python revisit.py after generating all five visual models. Result
 | Full recurrent state |169.88|5.84|32.9%|
 
 The erased condition keeps the latest displacement. Longer memory reduced revisits but collected less food than that control. Collision handling explains much of the gain over vision. Early GRU trials without the collision rule often stalled. The dashboard uses seed 11 with its own browser random stream, not these pooled scores.
+
+## Adaptive memory experiment
+
+Launch.cmd opens Adaptive memory by default. Pause after one step and select an organism. History and Last move show multipliers on two revisit penalties. History uses the full movement GRU. Last move runs the same GRU from zero on the latest displacement. A low multiplier makes a return easier. The displayed risk percentages describe the full-history prediction only.
+
+The gate sees only the highest visual action probability p. Two sigmoid units compute multipliers between 0 and 2 from 4(p - 0.5). The combined penalty is four times the weighted sum of both predicted risks. The collision rule remains separate. High confidence learned to reduce the full-history penalty while increasing the last-move penalty. The gate has no direct food input and cannot identify where food respawned. Weights stay fixed in the viewer.
+
+With visual checkpoints for seeds 11, 23, 37, 53 and 71, run python train_gate.py to reproduce the search. Each of 8 generations scores 16 candidates on the same five paired model/map combinations (map 2000 + 10 times generation + model index). The four highest team pickup totals set the next sampling mean and spread. The final mean is saved in runs/gate-search.json and printed. The shipped copy lives in revisit.deployed_gate(). Retraining leaves the shipped parameters unchanged.
+
+Run python train_gate.py --evaluate to evaluate the shipped weights on maps 3000 through 3019. Each model gets every map, eight creatures and 128 ticks. Raw rows in runs/gate-test.json contain team pickups, survivors, repeats and decisions. Models share the same movement GRU. Rates pool decisions.
+
+| Condition | Mean pickups | Revisit rate |
+|---|---:|---:|
+| Fixed GRU | 164.17 | 33.66% |
+| Cleared each tick | 186.45 | 36.94% |
+| Gate with confidence slopes zeroed | 182.28 | 40.44% |
+| Gate with history suppressed | 181.70 | 37.55% |
+| Adaptive | 181.30 | 36.97% |
+
+Adaptive beat fixed GRU in 61 pairs and tied 9. It beat Cleared in 38 and tied 19. These results do not establish a benefit from confidence conditioning or longer history. Model 37 performed poorly across conditions (about 17 pickups). All models are included.
+
+After python export_lab.py, run node benchmark_live.cjs for the 80 dashboard maps using visual seed 11 and the JS random stream. Mean pickups were 160.275 for Vision, 209.2375 for Collision, 236.875 for Cleared, 199.975 for fixed GRU and 236.35 for Adaptive.
