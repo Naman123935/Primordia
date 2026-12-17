@@ -84,3 +84,13 @@ PowerShell commands after running . .\env.ps1:
     & $py training.py --seed 317 --verify
 
 The rounds argument adds rounds to an existing run. Verification recomputes every decision and update from initialization without modifying checkpoints. The optional Node UI test uses the dashboard regression dependencies above. Run node test_training_ui.cjs for an HTTP integration test on an isolated temporary run.
+
+## Memory lab · delayed cue
+
+Double-click Memory.cmd on Windows after environment setup. Or run python cue_view.py and open runs/cue-v1/MemoryLab.html. The first launch trains five small NumPy GRUs locally. Later launches reuse the results. The page is a recorded activation viewer, not ongoing training. Use the slider, switch sides and compare both decision panels. Set the delay to 32 for the longest unseen interval. The displayed percentage is a policy probability, not a calibrated confidence estimate.
+
+One lamp flashes, then blank frames, then a decision light. A shared 12-unit GRU reads three binary sensors. No actions are possible until the one left/right choice. The only reward is 1 for matching the flash. Each seed trains for 200 REINFORCE updates of 64 trials with Adam. Training delays are 1, 2, 4 and 8. Test delays also include 16 and 32. Both sides present the exact same final input. Memory is zeroed before processing the decision light in the control. The reverse-cue control evaluates the opposite flash against the original goal.
+
+Results across five training seeds, six delays and two cue sides (60 distinct conditions): 60/60 greedy intact, 30/60 erased, 0/60 reversed. Random choices averaged 50% in the repeated sampling trials. Repeating each side 100 times estimates stochastic choice rates and adds no new stimulus conditions. The seed-11 forage model picked the same side for both identical final RGB views (50%). It is a separate reactive sanity check, not a matched trained baseline. This experiment shows retention of one bit under a forced delay. It does not test navigation, long-term recall or integration into foraging.
+
+Reproduce from scratch without replacing the pilot with python cue_view.py cue-v2. Run python -m unittest -q and node test_cue_ui.cjs (requires jsdom from the dashboard test instructions). Model files, activation exports and results stay in runs/.
