@@ -28,12 +28,23 @@ class RevisitTests(unittest.TestCase):
 
     def test_trial_parity(self):
         a = self.lab
-        for mode in ['gru','erased','collision']:
+        for mode in ['adaptive','gru','erased','collision']:
             a.control({'policy':mode})
             expected = revisit.trial(a.weights,a.recurrent,a.seed,mode)
             while a.agents:
                 a.advance()
             self.assertEqual([a.pickups,len(a.world.agents)],expected[:2])
+
+    def test_gate_uses_individual_visual_confidence(self):
+        p = np.array([[.2]*5,[.96,.01,.01,.01,.01]])
+        theta = revisit.deployed_gate()
+        history,recent = revisit.gate(p,theta)
+        self.assertEqual(history.shape,(2,1))
+        self.assertGreater(history[0,0],history[1,0])
+        self.assertLess(recent[0,0],recent[1,0])
+        for i in range(2):
+            one = revisit.gate(p[i],theta)
+            np.testing.assert_allclose(one,[history[i],recent[i]])
 
     def test_gradient(self):
         w = self.lab.recurrent

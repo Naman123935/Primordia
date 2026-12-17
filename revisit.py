@@ -86,7 +86,22 @@ def adjust(probs,risk):
     return scores/scores.sum(axis=-1,keepdims=True)
 
 
-def trial(model,w,seed,mode):
+def deployed_gate():
+    """Final elite mean from train_gate.py, frozen before evaluation."""
+    return [-3.8688080739281547, -1.3139364863020457, -1.8257016804839654, 1.5752587518778332]
+
+
+def gate(probs,theta):
+    """Scale full-history and last-move penalties by visual confidence."""
+    confidence = (probs.max(axis=-1,keepdims=True)-.5)*4
+    a,b,c,d = theta
+    return 2*sigmoid(a+b*confidence),2*sigmoid(c+d*confidence)
+
+
+def trial(model,w,seed,mode,theta=None):
+    if mode=='adaptive' and theta is None:
+        theta = deployed_gate()
+    recent = np.zeros((8,5))
     world = World(seed,8)
     stones = scenery(seed)
     hidden = np.zeros((8,H))
@@ -97,7 +112,10 @@ def trial(model,w,seed,mode):
     while world.agents and world.tick < 128:
         ids = sorted(world.agents)
         probs = policy(model,camera(world,stones))[0]
-        if mode != 'vision':
+        if mode=='adaptive':
+            long,short = gate(probs,theta)
+            probs = adjust(probs,long*risk[ids]+short*recent[ids]+blocked[ids])
+        elif mode != 'vision':
             probs = adjust(probs,blocked[ids] if mode=="collision" else risk[ids]+blocked[ids])
         for i in ids:
             pos = world.agents[i][0]
@@ -112,7 +130,9 @@ def trial(model,w,seed,mode):
                 blocked[e['agent'],e['action']] = 3.
             food += e['ate']
             moves[e['agent']] = 0 if e['blocked'] else e['action']
-        hidden,risk,_ = cell(w,hidden if mode=='gru' else np.zeros_like(hidden),np.eye(5)[moves])
+        hidden,risk,_ = cell(w,hidden if mode in ('adaptive','gru') else np.zeros_like(hidden),np.eye(5)[moves])
+        if mode=='adaptive':
+            _,recent,_ = cell(w,np.zeros_like(hidden),np.eye(5)[moves])
     return [food,len(world.agents),repeats,decisions]
 
 

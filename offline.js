@@ -27,7 +27,7 @@ function recurrentChoice(a,p,mode){
   const sigmoid=x=>1/(1+Math.exp(-x));
   let cost=[0,0,0,0,0];
   if(mode!=='collision'){
-    const h=mode==='gru' && a.h ? a.h : Array(w.z[0].length).fill(0);
+    const h=mode!=='erased' && a.h ? a.h : Array(w.z[0].length).fill(0);
     const x=[...moves.map((_,i)=>Number(i===a.move)),1];
     const u=x.concat(h);
     const z=mul(u,w.z).map(sigmoid),r=mul(u,w.r).map(sigmoid);
@@ -35,6 +35,16 @@ function recurrentChoice(a,p,mode){
     a.h=h.map((v,i)=>z[i]*v+(1-z[i])*n[i]);
     a.risk=mul([1,...a.h],w.out).map(sigmoid);
     cost=a.risk.slice();
+    if(mode==='adaptive'){
+      // With a zero prior state the reset gate drops out of the GRU.
+      const zero=x.concat(Array(h.length).fill(0));
+      const update=mul(zero,w.z).map(sigmoid);
+      const recent=mul(zero,w.n).map((v,i)=>(1-update[i])*Math.tanh(v));
+      const shortRisk=mul([1,...recent],w.out).map(sigmoid);
+      const [b,m,c,d]=bundle.gate, confidence=4*(Math.max(...p)-.5);
+      a.scales=[2*sigmoid(b+m*confidence),2*sigmoid(c+d*confidence)];
+      cost=cost.map((v,i)=>v*a.scales[0]+shortRisk[i]*a.scales[1]);
+    }
   }
   if(a.blocked)cost[a.blocked]+=3;
   const q=p.map((v,i)=>v*Math.exp(-bundle.penalty*cost[i]));
@@ -58,7 +68,7 @@ function decide(agent,sim){
   }
   agent.pixels=pixels;
   let p=sim.policy==='random'?Array(5).fill(.2):brain(pixels);
-  if(sim.tick && ['gru','erased','collision'].includes(sim.policy))p=recurrentChoice(agent,p,sim.policy);
+  if(sim.tick && ['adaptive','gru','erased','collision'].includes(sim.policy))p=recurrentChoice(agent,p,sim.policy);
   agent.probs=p;
   agent.action=sim.policy==='random'?sim.sample(5):p.indexOf(Math.max(...p));
   if(sim.policy==='memory' && contains(agent.path,x,y)){
@@ -127,8 +137,8 @@ function advance(s){
   for(const a of s.agents)decide(a,s);
   return s;
 }
-const paired=['vision','collision','erased','gru'];
-let sim=initial(1,'gru'),timer,peers=[];
+const paired=['vision','collision','erased','gru','adaptive'];
+let sim=initial(1,'adaptive'),timer,peers=[];
 function match(){
   peers=paired.map(mode=>mode===sim.policy?sim:initial(sim.episode,mode));
 }
@@ -152,7 +162,7 @@ function draw(){
   clearTimeout(timer);
   show(sim);
   $('paired').hidden=!paired.includes(sim.policy);
-  $('scores').innerHTML=peers.map((s,i)=>'<div class="row" style="padding:5px 0;color:'+(s===sim?'#b9f57d':'#c0cbd7')+'"><span>'+['Vision','Collision','Cleared','GRU'][i]+'</span><output>'+s.pickups+' · '+(s.decisions?Math.round(100*s.revisits/s.decisions)+'%':'—')+'</output></div>').join('');
+  $('scores').innerHTML=peers.map((s,i)=>'<div class="row" style="padding:5px 0;color:'+(s===sim?'#b9f57d':'#c0cbd7')+'"><span>'+['Vision','Collision','Cleared','GRU','Adaptive'][i]+'</span><output>'+s.pickups+' · '+(s.decisions?Math.round(100*s.revisits/s.decisions)+'%':'—')+'</output></div>').join('');
   if(!sim.paused)timer=setTimeout(()=>{tickAll();draw()},1000/sim.speed);
 }
 function control(d){
