@@ -71,7 +71,8 @@ class Lab:
         for i,(pos,_) in self.world.agents.items():
             self.paths[i].append(pos)
         actions = {a["id"]:a["action"] for a in self.agents}
-        for event in self.world.step(actions):
+        self.last_events = self.world.step(actions)
+        for event in self.last_events:
             tag = f"T{self.world.tick} · #{event['agent']}"
             if event["ate"]:
                 self.pickups += 1
@@ -127,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != ADDRESS:
             return self.send_error(403)
         if self.path == "/":
-            return self.send(HTML.read_bytes(),"text/html")
+            return self.send(self.server.page if hasattr(self.server,"page") else HTML.read_bytes(),"text/html")
         if self.path != "/api/state":
             return self.send_error(404)
         with self.server.lock:

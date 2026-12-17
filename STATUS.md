@@ -10,3 +10,8 @@ Run the second README experiment. Five CPU training seeds, all five traces rever
 
 ## Live lab
 Offline dashboard export and optional Python service. Regenerate Primordia.html with export_lab.py from the seed-11 model. Python tests, memory.py benchmarks and standalone JS numeric checks completed. Browser rendering requires local visual inspection. Check seed 37 failures and compare the heuristic to a learned memory approach next. No background training service.
+
+## Live training pilot · feature/training-checkpoints
+Start Train.cmd for the interactive seed 11 run. Launcher and training.py serve an ephemeral loopback port. Existing frozen Launch.cmd and demo weights unchanged. Doctor snapshot in runs/doctor.json. CPU smoke seed 317 reached 32 rounds (10,240 decisions, 2,475,875 bytes), all replayed. No claim of improvement. 24 Python tests pass. Node DOM and canvas integration against actual HTTP checked step, train, pause and first checkpoint. Test output includes deliberate save failure diagnostics.
+
+This extends the existing REINFORCE pilot. Planned production PPO, GPU support, general recording schema and quotas across all experiment types remain unfinished. Next reconcile the experiment code with the early checklist and run CPU/GPU preflight before scaling. Keep checkpoint version 1 replayable.

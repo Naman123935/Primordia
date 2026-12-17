@@ -66,3 +66,21 @@ Optional Node UI regression test after exporting:
     node test_ui.cjs
 
 This runs the local-page startup path with intercepted navigation and tests the generated document with a DOM and raster canvas. It checks that the grid changes and that controls and policy switching work.
+
+## Train live from scratch
+
+On Windows, double-click **Train.cmd** after the NumPy environment setup. Leave the terminal open. The separate browser page starts paused. Click **Train**, or **Step** for one tick. The served page only advances while polled. The offline Launch.cmd demonstration still uses frozen weights. Use one training window per seed.
+
+* Eight agents sample decisions from one randomly initialized visual policy. At 40 ticks the team has made 320 decisions. Each agent's food pickups provide its own reward. A single REINFORCE/Adam update changes their shared weights. This short task ends before agents can die early. This is the CPU pilot, not the planned PPO implementation.
+* The training panel shows completed updates, pickups per 40-tick round and the trailing 20-round average. The inspector shows sampled actions and the L2 change in the parameters. These scores cannot be compared directly with the 128-tick greedy validation results.
+* Repeat round discards only unfinished progress. Stop with Ctrl+C in the launcher window after a save. Run Train.cmd again to resume at the next round. The 300-round cap stops the pilot. For a fresh independent run use a different seed.
+* Checkpoints in runs/training-SEED contain model arrays, Adam moments, random state, score history and a compressed decision trace. No checkpoint is sent to GitHub. The writer refuses to replace earlier rounds. A failed save stops the session. Keep all numbered files together. Replay requires the same numerical environment.
+
+PowerShell commands after running . .\env.ps1:
+
+    & $py training.py --doctor
+    & $py training.py --seed 23 --open
+    & $py training.py --seed 317 --rounds 32
+    & $py training.py --seed 317 --verify
+
+The rounds argument adds rounds to an existing run. Verification recomputes every decision and update from initialization without modifying checkpoints. The optional Node UI test uses the dashboard regression dependencies above. Run node test_training_ui.cjs for an HTTP integration test on an isolated temporary run.
