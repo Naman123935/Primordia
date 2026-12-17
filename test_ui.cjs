@@ -44,6 +44,16 @@ el('step').click();
 assert.equal(el('tick').textContent,'TICK 2');
 el('buttons').children[2].click();
 assert.match(el('coord').textContent,/#2/);
+assert.equal(el('policy').value,'gru');
+assert.equal(el('scores').children.length,4);
+assert.match(el('risks').textContent,/REVISIT RISK/);
+const snapshot=el('scores').textContent;
+for(const name of ['vision','erased','collision','gru']){
+ el('policy').value=name;
+ el('policy').dispatchEvent(new w.Event('change'));
+ assert.equal(el('tick').textContent,'TICK 2');
+ assert.equal(el('scores').textContent,snapshot);
+}
 for(const mode of ['memory','random','blind','vision']){
  el('policy').value=mode;
  el('policy').dispatchEvent(new w.Event('change'));

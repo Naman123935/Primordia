@@ -18,3 +18,6 @@ This extends the existing REINFORCE pilot. Planned production PPO, GPU support, 
 
 ## Delayed cue · feature/delayed-cue
 Memory.cmd opens the recorded GRU comparison. Generated runs/cue-v1 seed files and results locally. 27 Python tests passed, including finite differences for GRU gradients. DOM test found 60 intact and 30 erased successes. This is an isolated one-bit delay experiment. The foraging network remains feedforward. Next test transfer to a partially observable navigation task with matched inputs, movement costs and a trained reactive control. Preserve replay compatibility.
+
+## Recurrent forage · feature/recurrent-forage
+Launch.cmd exports the four-way comparison. Tested 30 Python checks, test_ui.cjs, test_training_ui.cjs and ten-step JS/Python GRU parity. Runs stored under revisit-v1.npz and revisit-validation.json. Revisit prediction uses a new movement-trained GRU. No new visual training. Next test whether a risk penalty learned from rewards can outperform the cleared control without tuning on final maps.

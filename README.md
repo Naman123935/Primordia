@@ -94,3 +94,20 @@ One lamp flashes, then blank frames, then a decision light. A shared 12-unit GRU
 Results across five training seeds, six delays and two cue sides (60 distinct conditions): 60/60 greedy intact, 30/60 erased, 0/60 reversed. Random choices averaged 50% in the repeated sampling trials. Repeating each side 100 times estimates stochastic choice rates and adds no new stimulus conditions. The seed-11 forage model picked the same side for both identical final RGB views (50%). It is a separate reactive sanity check, not a matched trained baseline. This experiment shows retention of one bit under a forced delay. It does not test navigation, long-term recall or integration into foraging.
 
 Reproduce from scratch without replacing the pilot with python cue_view.py cue-v2. Run python -m unittest -q and node test_cue_ui.cjs (requires jsdom from the dashboard test instructions). Model files, activation exports and results stay in runs/.
+
+## Recurrent foraging · live comparison
+
+Double-click Launch.cmd or use python export_lab.py after generating the seed-11 visual model. Start with Learned memory · GRU. Pause, select an agent and switch between Vision, Collision, Cleared and GRU. The offline viewer runs four independent worlds together. Switching among them preserves the current round. They share starting locations and initial random seeds, then food respawns and trajectories may differ. Extinct worlds wait for the surviving worlds to finish. The optional Python server runs one selected policy at a time, restarting on switches. Train.cmd still trains only the visual controller.
+
+Each organism keeps a separate 16-unit hidden state, initialized to zero at birth. The recurrent network is trained from scratch on 400 batches of 96 synthetic 20-step random walks including reversals and stalls. It predicts whether moving to each of five destinations would return to one of the previous eight positions. Targets come from the path itself. No absolute coordinates, map, food or other agents enter the GRU. This reuses the memory architecture, not the unrelated lamp task weights. The first action uses only vision. After that we multiply visual probabilities by exp(-4 × predicted risk), penalize the last blocked direction by a further exp(-12), normalize and select the highest adjusted probability. Those penalties are design choices. The weights do not change during the demo. The earlier heuristic is still selectable separately.
+
+Reproduce with python revisit.py after generating all five visual models. Results in runs/revisit-validation.json contain per-map pickups, survivors, revisits and decisions. The same GRU is used across five vision seeds on 20 maps each. Rates below pool decisions. This is exploratory validation on maps used during development, not an independent final test.
+
+| Policy | Pickups | Survivors of 8 | Revisits |
+|---|---:|---:|---:|
+| Vision |107.69|2.90|64.3%|
+| Collision rule only |165.74|5.49|50.2%|
+| Clear recurrent state before each move input |189.07|5.99|37.2%|
+| Full recurrent state |169.88|5.84|32.9%|
+
+The erased condition keeps the latest displacement. Longer memory reduced revisits but collected less food than that control. Collision handling explains much of the gain over vision. Early GRU trials without the collision rule often stalled. The dashboard uses seed 11 with its own browser random stream, not these pooled scores.

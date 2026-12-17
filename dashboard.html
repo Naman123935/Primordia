@@ -5,12 +5,13 @@
 </style>
 <noscript>Enable JavaScript to run the simulation.</noscript>
 <header><b><span style="color:var(--g)">◈</span> PRIMORDIA</b><small>LOCAL INFERENCE　 <span id=live>● CONNECTING</span></small></header>
-<nav><h1>Foraging lab</h1><select id=policy aria-label="Policy"><option value=vision>Visual policy</option><option value=memory>Vision + memory heuristic</option><option value=blind>Blind policy</option><option value=random>Random actions</option></select><button id=pause>Pause</button><button id=step>Step</button><button id=reset>↻ Restart</button><input id=speed aria-label="Ticks per second" type=range min=1 max=20><output id=rate></output></nav><div role=alert id=error></div>
+<nav><h1>Foraging lab</h1><select id=policy aria-label="Policy"><option value=gru>Learned memory · GRU</option><option value=erased>Clear GRU each tick</option><option value=collision>Collision rule only</option><option value=vision>Visual policy</option><option value=memory>Vision + memory heuristic</option><option value=blind>Blind policy</option><option value=random>Random actions</option></select><button id=pause>Pause</button><button id=step>Step</button><button id=reset>↻ Restart</button><input id=speed aria-label="Ticks per second" type=range min=1 max=20><output id=rate></output></nav><div role=alert id=error></div>
 <main><aside><section><div class=row><h2>Episode</h2><small id=ep></small></div><hr><div class=row><div><small>ALIVE</small><strong id=alive>–</strong></div><div><small>PICKUPS</small><strong id=food>–</strong></div></div><canvas class=plot id=trend></canvas><small>Pickups by tick</small><hr><div class=row><small>Map seed</small><b id=seed></b></div></section>
+<section id=paired hidden><h2>Same map · live</h2><p style="margin:6px 0">Pickups · revisit rate</p><div id=scores></div><small>Switch among these four views without restarting. Revisit = back in a cell seen in the last 8 steps. Cleared keeps only the last move. All except Vision discourage repeating a blocked move.</small></section>
 <section><small>TRAINING ARCHIVE</small><h2 style="margin-top:10px">Visual network</h2><canvas class=plot id=chart></canvas><small id=epochs></small><p id=score></p><p>Weights stay fixed during live simulation.</p></section></aside>
 <section><div class=row><h2>Habitat</h2><small id=tick></small></div><canvas width=960 height=960 id=board></canvas><div class="row legend"><span style=color:#b9f57d>● Selected</span><span style=color:#fbd864>● Agent</span><span style=color:#f45d5c>● Food</span><span style=color:#50b9df>● Stone</span></div></section>
 <aside><section><div class=row><h2>Agent inspector</h2><small id=coord></small></div><div id=buttons></div>
-<div id=detail><div class=row><canvas width=7 height=7 id=cam></canvas><div style="flex:1"><small>7 × 7 RGB</small><div class=row style="margin:10px 0"><b>Energy</b><output id=level></output></div><div class=bar><i id=energy></i></div></div></div><hr><div class=row><small>NEXT ACTION</small><b id=next></b></div><div id=probs></div><p id=hint></p></div></section>
+<div id=detail><div class=row><canvas width=7 height=7 id=cam></canvas><div style="flex:1"><small>7 × 7 RGB</small><div class=row style="margin:10px 0"><b>Energy</b><output id=level></output></div><div class=bar><i id=energy></i></div></div></div><hr><div class=row><small>NEXT ACTION</small><b id=next></b></div><div id=probs></div><p id=hint></p><div id=risks></div></div></section>
 <section><div class=row><h2>Event log</h2><small>ARGUS</small></div><hr><div id=events></div></section></aside></main>
 <script>
 window.addEventListener('error',e=>{
@@ -49,7 +50,7 @@ state=s;
 let a=s.agents.find(b=>b.id===selected)||s.agents[0];if(a)selected=a.id;
 world(s,a);
 put('live',s.paused?'● PAUSED':'● LIVE');put('tick','TICK '+s.tick);put('ep','#'+s.episode);put('alive',s.agents.length);put('food',s.pickups);put('seed',s.seed);put('pause',s.paused?'▶ Play':'Ⅱ Pause');$('step').disabled=!s.paused;
-if(document.activeElement!==$('policy'))$('policy').value=s.policy;
+if(s.policy!=='training')$('policy').value=s.policy;
 if(document.activeElement!==$('speed'))$('speed').value=s.speed;put('rate',s.speed+' ticks/s');
 line('trend',s.history.map(v=>v.food),'#b9f57d');line('chart',s.training.curve,'#70d3ee');put('epochs',s.training.episodes+' episodes · seed '+s.training.seed);put('score','Mean pickups: '+Number(s.training.mean).toFixed(2));
 put('events',s.events.join('\n')||'Waiting for activity…');
@@ -61,7 +62,8 @@ Array.from($('buttons').children).forEach((el,i)=>el.className=s.agents[i].id===
 $('detail').hidden=!a;put('coord',a?'#'+a.id+' · '+a.x+', '+a.y:'Episode ended');if(!a)return;
 let c=$('cam').getContext('2d');a.pixels.forEach((row,y)=>row.forEach((rgb,x)=>{c.fillStyle='rgb('+rgb.join(',')+')';c.fillRect(x,y,1,1)}))
 put('level',a.energy+'/100');$('energy').style.width=a.energy+'%';put('next',names[a.action]);$('probs').innerHTML=a.probs.map((v,i)=>'<div class="prob '+(i===a.action?'chosen':'')+'">'+names[i]+'<div class=bar><i style="width:'+v*100+'%"></i></div><output>'+(100*v).toFixed(1)+'%</output></div>').join('');
-put('hint',s.policy==='memory'?'Memory may override the network scores.':s.policy==='random'?'The random policy ignores the camera.':'The highest score determines the move.')
+$('risks').innerHTML=a.risk?'<small>PREDICTED REVISIT RISK</small><p>'+a.risk.map((v,i)=>names[i]+' '+Math.round(100*v)+'%').join(' · ')+'</p>':'';
+put('hint',s.policy==='gru'?'Separate learned state per agent. Movement history adjusts visual scores.':s.policy==='erased'?'State reset every tick. Last movement still visible.':s.policy==='collision'?'Discourage the last blocked action.':s.policy==='memory'?'Memory may override the network scores.':s.policy==='random'?'The random policy ignores the camera.':'The highest score determines the move.')
 }
 let seq=0;
 async function refresh(){
